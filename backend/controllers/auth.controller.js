@@ -39,8 +39,9 @@ export const signup = async (req, res) => {
         //Create new user
         const newUser = new User({
             fullName,
-            email,
-            password: hashedPassword
+            email: normalizedEmail,
+            password: hashedPassword,
+        profilePic: `https://avatar.iran.liara.run/public/${Math.floor(Math.random() * 100) + 1}.png` || ""
         });
 
         await newUser.save();
@@ -63,7 +64,7 @@ export const login = async (req, res) => {
             return res.status(400).json({ message: "Please fill in all required fields." });
         }
 
-         const normalizedEmail = email?.trim().toLowerCase();
+        const normalizedEmail = email?.trim().toLowerCase();
 
         //Check if user already exists
         const existingUser = await User.findOne({ email: normalizedEmail });
@@ -95,16 +96,82 @@ export const login = async (req, res) => {
         });
         
 
-        return res.status(200).json({ message: "Login successful." ,
-                    user: {
+       return res.status(200).json({
+            message: "Login successful.",
+            user: {
                 userId: existingUser._id,
                 fullName: existingUser.fullName,
-                email: existingUser.email
+                email: existingUser.email,
+                isOnboarded: existingUser.isOnboarded
             }
-                });
+        });
     } catch (error) {
     console.error("Login Error", error);
     res.status(500).json({ message: "Internal Server error." });
    } 
 
 } 
+
+export const getMe = async (req, res) => {
+    res.status(200).json({ user: req.user });
+}
+
+export const logout = (req, res) => {
+    res.clearCookie("jwt", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict"
+})
+
+return res.status(200).json({ message: "Logout successful." });
+};
+
+//ADDING ONBOARDING FUNCTIONALITY
+
+export const completeOnboarding = async (req, res) => {
+    //Onboarding logic here
+    try{
+
+        const {fullName,
+        bio,
+        nativeLanguage,
+        learningLanguage,
+        location,
+        profilePic,} = req.body;
+
+        if(!fullName || !bio || !nativeLanguage || !learningLanguage || !location){
+            return res.status(400).json({message: "Please fill in all required fields."});
+        }
+
+        const userId = req.user._id;
+        
+        const updateData = {
+                fullName,
+                bio,
+                nativeLanguage,
+                learningLanguage,
+                location,
+                isOnboarded: true
+            };
+
+        if (profilePic !== undefined) {
+                updateData.profilePic = profilePic;
+            }
+
+        const updatedUser = await User.findByIdAndUpdate(
+                userId,
+                updateData,
+                { new: true, runValidators: true }
+            ).select("-password");
+
+        if (!updatedUser) {
+            return res.status(404).json({message: "User not found."});
+        }
+
+        res.status(200).json({message: "Onboarding completed successfully.", user: updatedUser});
+
+    }catch(error){
+        console.error("Onboarding Error", error);
+        res.status(500).json({message: "Internal Server error."});
+    }
+}
